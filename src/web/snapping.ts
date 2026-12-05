@@ -7,7 +7,7 @@ import {
 } from './detents';
 import type { BottomSheetWebCallbacks, ResolvedDetent } from './types';
 
-const FLICK_VELOCITY = 600;
+export const FLICK_VELOCITY = 600;
 // Seconds of release velocity projected onto the sheet's position before the
 // nearest-detent search that resolves a drag release, so a gentle but
 // deliberate swipe counts toward the detent it was aimed at. Matches
@@ -26,7 +26,7 @@ export type SnappingHost = ContentInsetMotion &
     readonly settleDuration: number;
     targetIndex: number;
     pendingIndex: number | null;
-    scrimPinnedFull: boolean;
+    reanchorScrimOpacity: number | null;
     setTranslateY(ty: number): void;
     requestFrame(): void;
     emitPosition(): void;
@@ -180,7 +180,7 @@ export class SheetSnapping {
     velocity: number,
     emitIndexChange = true,
     emitSettle = true,
-    preserveScrimPin = false
+    preserveScrimOpacity = false
   ) {
     const host = this.host;
     if (index < 0 || index >= host.detents.length) return;
@@ -190,8 +190,8 @@ export class SheetSnapping {
     }
 
     host.targetIndex = index;
-    if (!preserveScrimPin) {
-      host.scrimPinnedFull = false;
+    if (!preserveScrimOpacity) {
+      host.reanchorScrimOpacity = null;
     }
 
     const now = performance.now();
@@ -274,7 +274,7 @@ export class SheetSnapping {
     host.contentInsetTransition = null;
     host.contentInsetAnchor = null;
     host.setTranslateY(this.translationY(index));
-    host.scrimPinnedFull = false;
+    host.reanchorScrimOpacity = null;
     host.emitPosition();
     host.updateCloseRequestRegistration();
     if (emitSettle) {

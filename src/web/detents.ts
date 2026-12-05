@@ -2,7 +2,7 @@
 
 import { CONTENT_HEIGHT_MARKER_NATIVE_ID } from '../bottomSheetUtils';
 import { placeCard } from '../cardPlacement';
-import { clamp } from './dom';
+import { clamp, OVERDRAG_LIMIT } from './dom';
 import type {
   BottomSheetWebCallbacks,
   BottomSheetWebConfig,
@@ -185,10 +185,23 @@ export const surfaceOverflow = (
   currentCardLayoutHeight: number
 ) => {
   let tallest = Math.max(host.hostHeight, currentCardLayoutHeight);
-  for (const spec of host.rawDetents) {
+  const lastIndex = host.rawDetents.length - 1;
+  let lastDraggableIndex = -1;
+  for (let i = lastIndex; i >= 0; i--) {
+    if (!host.rawDetents[i]!.programmatic) {
+      lastDraggableIndex = i;
+      break;
+    }
+  }
+  for (const [index, spec] of host.rawDetents.entries()) {
     const scale = contentScale(host, spec);
     if (scale > 0) {
-      tallest = Math.max(tallest, cardHeightBound(host, spec) / scale);
+      let height = cardHeightBound(host, spec);
+      if ((index === lastIndex || index === lastDraggableIndex) && height > 0) {
+        const room = Math.max(0, host.hostHeight - height - spec.insetBottom);
+        height += Math.min(OVERDRAG_LIMIT, room);
+      }
+      tallest = Math.max(tallest, height / scale);
     }
   }
   return tallest - host.hostHeight;
@@ -380,17 +393,6 @@ export const areRawDetentsEqual = (
       detent.widestCard === b[index]!.widestCard &&
       detent.maxWidth === b[index]!.maxWidth &&
       detent.placementBias === b[index]!.placementBias
-  );
-
-// Compared apart from `areRawDetentsEqual`: A scrim change only repaints the
-// scrim, and doesn’t re-resolve the detents.
-export const areScrimOpacitiesEqual = (
-  a: ReadonlyArray<RawDetent>,
-  b: ReadonlyArray<RawDetent>
-) =>
-  areNumbersEqual(
-    a.map((detent) => detent.scrimOpacity),
-    b.map((detent) => detent.scrimOpacity)
   );
 
 export const areResolvedDetentsEqual = (

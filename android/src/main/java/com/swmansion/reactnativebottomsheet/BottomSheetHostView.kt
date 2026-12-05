@@ -683,7 +683,7 @@ class BottomSheetHostView(context: Context) : ReactViewGroup(context), NestedScr
     gestures.clearTouchState()
     scrim.clearScrimProgress()
     state.suppressScrimForClosingTarget = false
-    state.scrimPinnedFull = false
+    state.reanchorScrimOpacity = null
     for (i in 0 until clipContainer.childCount) {
       card.resetContentTransform(clipContainer.getChildAt(i))
     }

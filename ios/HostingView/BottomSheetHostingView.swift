@@ -189,10 +189,10 @@ public final class BottomSheetHostingView: UIView {
 
   var activeSpringTargetIndex: Int = 0
   var activeSpringEmitsSettle = false
-  var scrimPinnedFull = false
   var pinnedContentInset: CGFloat?
   var contentInsetTransition: (from: CGFloat, to: CGFloat, fromInset: CGFloat, toInset: CGFloat)?
   var contentInsetAnchor: (position: CGFloat, inset: CGFloat)?
+  var reanchorScrimOpacity: CGFloat?
   private var displayLink: CADisplayLink?
   var pendingIndex: Int?
   var pendingSnapRequest: PendingSnapRequest?
@@ -215,6 +215,8 @@ public final class BottomSheetHostingView: UIView {
   var panCoordinationMode: PanCoordinationMode = .sheet
   var activeScrollCoordinationLevel: ScrollCoordinationLevel = .none
   var didMoveSheetDuringPan = false
+  /// How far the pan has gone past the largest detent, before tension.
+  var panOverdrag: CGFloat = 0
   /// Whether the spring a pan stopped as it began emitted `onSettle`; nil when
   /// no spring was running.
   var interruptedSpringEmitsSettle: Bool?
@@ -376,12 +378,7 @@ public final class BottomSheetHostingView: UIView {
 
   override public func layoutSubviews() {
     super.layoutSubviews()
-    guard bounds.width > 0, bounds.height > 0 else { return }
-    // See refreshDetentsFromLayout: without a window the status bar's overlap
-    // falls back to zero, which must not be applied to the container geometry.
-    if hasLaidOut, window == nil {
-      return
-    }
+    guard window != nil, bounds.width > 0, bounds.height > 0 else { return }
 
     scrimView.frame = bounds
     // Whether the maximum width leaves a gap depends on the host's width.
@@ -604,7 +601,7 @@ public final class BottomSheetHostingView: UIView {
         velocity: 0,
         emitIndexChange: false,
         emitSettle: true,
-        preserveScrimPin: false
+        preserveScrimOpacity: false
       )
       interruptedSpringEmitsSettle = nil
       return
@@ -686,7 +683,7 @@ public final class BottomSheetHostingView: UIView {
     activeSpring = nil
     activeSpringEmitsSettle = false
     interruptedSpringEmitsSettle = nil
-    scrimPinnedFull = false
+    reanchorScrimOpacity = nil
     lastAppliedMaxDetentHeight = .nan
     pinnedContentInset = nil
     contentInsetTransition = nil
@@ -704,6 +701,7 @@ public final class BottomSheetHostingView: UIView {
     pendingSnapRequest = nil
     hasLaidOut = false
     isPanning = false
+    panOverdrag = 0
     panStartingIndex = nil
     activeDragRange = nil
     activeDragDetentSpecs = nil

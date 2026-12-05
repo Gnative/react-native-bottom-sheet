@@ -1,6 +1,14 @@
 /// <reference lib="dom" />
 
-import { clamp, isScrollbarHit, isTextEditingTarget } from './dom';
+import {
+  clamp,
+  inverseRubberBand,
+  isScrollbarHit,
+  isTextEditingTarget,
+  OVERDRAG_LIMIT,
+  rubberBand,
+  rubberBandSlope,
+} from './dom';
 import {
   isAtStart,
   COORDINATION_HANDOFF,
@@ -11,7 +19,7 @@ import {
   type ScrollableEntry,
   type ScrollMomentum,
 } from './scrollCoordination';
-import type { SheetSnapping } from './snapping';
+import { FLICK_VELOCITY, type SheetSnapping } from './snapping';
 import type {
   BottomSheetWebCallbacks,
   BottomSheetWebConfig,
@@ -45,6 +53,11 @@ type Gesture = {
   startingIndex: number;
   dragDetents: ResolvedDetent[];
   dragRange: { minTy: number; maxTy: number };
+  // How far the drag has gone past the largest detent, before tension.
+  overdrag: number;
+  // Whether a spring this gesture cancelled emitted `onSettle`; null when no
+  // spring was cancelled.
+  interruptedSpringEmitsSettle: boolean | null;
   didMoveSheet: boolean;
   scrollOwnsLowerBoundary: boolean;
 };
@@ -65,6 +78,7 @@ export type GesturesHost = {
   readonly snapping: Pick<
     SheetSnapping,
     | 'isSpringActive'
+    | 'springEmitsSettle'
     | 'bestSnapIndex'
     | 'cancelSpring'
     | 'currentTranslateY'
@@ -75,7 +89,7 @@ export type GesturesHost = {
   readonly momentum: Pick<ScrollMomentum, 'cancel' | 'start'>;
   isPanning: boolean;
   pendingIndex: number | null;
-  scrimPinnedFull: boolean;
+  reanchorScrimOpacity: number | null;
   requireConfig(): BottomSheetWebConfig;
   setTranslateY(ty: number): void;
   emitPosition(): void;
@@ -255,6 +269,8 @@ export class SheetGestures {
       startingIndex: host.targetIndex,
       dragDetents: host.detents,
       dragRange: { minTy: 0, maxTy: 0 },
+      overdrag: 0,
+      interruptedSpringEmitsSettle: null,
       didMoveSheet: false,
       scrollOwnsLowerBoundary: false,
     };
@@ -273,7 +289,9 @@ export class SheetGestures {
     const currentTy = host.snapping.currentTranslateY();
     const canMoveSheet =
       dy < 0 ? currentTy > range.minTy + 0.5 : currentTy < range.maxTy - 0.5;
-    if (gesture.chain.length === 0) return canMoveSheet;
+    // Outside a scrollable, the sheet rubber-bands up past its largest detent.
+    if (gesture.chain.length === 0)
+      return dy < 0 ? currentTy > 0.5 : canMoveSheet;
 
     const level = coordinationLevel(dy, host.requireConfig());
     if (level === COORDINATION_NONE || !canMoveSheet) return false;
@@ -288,12 +306,17 @@ export class SheetGestures {
     return true;
   }
 
+  private cancelActiveSpring(gesture: Gesture) {
+    if (this.host.snapping.isSpringActive) {
+      gesture.interruptedSpringEmitsSettle =
+        this.host.snapping.springEmitsSettle;
+      this.host.snapping.cancelSpring();
+    }
+  }
+
   /** Port of the native pan `.began` state. */
   private startPan(gesture: Gesture, dy: number) {
     const host = this.host;
-    if (host.snapping.isSpringActive) {
-      host.snapping.cancelSpring();
-    }
     host.isPanning = true;
     if (!this.dragEventActive) {
       this.dragEventActive = true;
@@ -301,10 +324,11 @@ export class SheetGestures {
     }
     // The user takes control: drop any index retained from props.
     host.pendingIndex = null;
-    host.scrimPinnedFull = false;
+    host.reanchorScrimOpacity = null;
     gesture.startingIndex = host.targetIndex;
     gesture.dragDetents = host.detents;
     gesture.dragRange = host.snapping.draggableRange(host.targetIndex);
+    gesture.overdrag = 0;
     gesture.coordinationLevel = coordinationLevel(dy, host.requireConfig());
 
     const container = host.elements!.container;
@@ -319,7 +343,7 @@ export class SheetGestures {
     gesture.mode = 'sheet';
     if (gesture.chain.length > 0) {
       const isAtLargestDetent =
-        host.translateY <= gesture.dragRange.minTy + 0.5;
+        host.snapping.currentTranslateY() <= gesture.dragRange.minTy + 0.5;
       if (
         gesture.coordinationLevel === COORDINATION_HANDOFF &&
         isAtLargestDetent &&
@@ -328,6 +352,34 @@ export class SheetGestures {
         gesture.mode = 'scroll';
         // Mice cannot drag-scroll content natively, so scroll it here.
         gesture.manualScroll = gesture.kind === 'mouse';
+      }
+    }
+
+    if (gesture.mode === 'sheet') {
+      this.cancelActiveSpring(gesture);
+      // If the pan caught a settling overdragged sheet, seed `overdrag` from
+      // the inverse curve while inside the band so the first move continues
+      // smoothly. A sheet caught far above `minTy` (e.g. returning from a
+      // taller programmatic detent) anchors its top where caught instead of
+      // inverting near the asymptote.
+      const allowOverdrag = !(
+        gesture.coordinationLevel === COORDINATION_HANDOFF &&
+        gesture.chain.length > 0
+      );
+      if (allowOverdrag) {
+        const initialLift = Math.max(
+          0,
+          gesture.dragRange.minTy - host.translateY
+        );
+        const limit = Math.min(OVERDRAG_LIMIT, gesture.dragRange.minTy);
+        if (initialLift > 0 && initialLift < 0.9 * limit) {
+          gesture.overdrag = inverseRubberBand(initialLift, limit);
+        } else if (initialLift > 0) {
+          gesture.dragRange = {
+            minTy: Math.min(gesture.dragRange.minTy, host.translateY),
+            maxTy: gesture.dragRange.maxTy,
+          };
+        }
       }
     }
 
@@ -399,6 +451,7 @@ export class SheetGestures {
         ) {
           gesture.scrollOwnsLowerBoundary = false;
           gesture.mode = 'sheet';
+          this.cancelActiveSpring(gesture);
         }
         return gesture.manualScroll;
       }
@@ -407,11 +460,34 @@ export class SheetGestures {
       // the following update so the boundary movement is not consumed twice.
       if (delta > 0 && gesture.chain.every((entry) => isAtStart(entry))) {
         gesture.mode = 'sheet';
+        this.cancelActiveSpring(gesture);
       }
       return gesture.manualScroll;
     }
 
-    const newTy = clamp(host.translateY + delta, range.minTy, range.maxTy);
+    const allowOverdrag = !(handoff && gesture.chain.length > 0);
+    let newTy: number;
+    if (allowOverdrag) {
+      // Past the largest detent the sheet follows with tension and settles back
+      // on release.
+      const rawTy =
+        (gesture.overdrag > 0
+          ? range.minTy - gesture.overdrag
+          : host.translateY) + delta;
+      gesture.overdrag = Math.max(0, range.minTy - rawTy);
+      newTy =
+        gesture.overdrag > 0
+          ? range.minTy -
+            rubberBand(gesture.overdrag, Math.min(OVERDRAG_LIMIT, range.minTy))
+          : clamp(rawTy, range.minTy, range.maxTy);
+    } else {
+      // In handoff mode the content takes over at `minTy`, so never
+      // rubber-band. If a pan caught a settling sheet above `minTy`, allow it
+      // to travel down smoothly without jumping to `minTy`.
+      gesture.overdrag = 0;
+      const rawTy = host.translateY + delta;
+      newTy = clamp(rawTy, Math.min(range.minTy, host.translateY), range.maxTy);
+    }
     if (Math.abs(newTy - host.translateY) > Number.EPSILON) {
       gesture.didMoveSheet = true;
       host.setTranslateY(newTy);
@@ -461,10 +537,28 @@ export class SheetGestures {
       host.momentum.start(gesture.chain, velocity);
     }
     if (gesture.chain.length > 0 && !gesture.didMoveSheet) {
+      if (gesture.interruptedSpringEmitsSettle !== null) {
+        host.snapping.snapToIndex(
+          host.targetIndex,
+          0,
+          false,
+          gesture.interruptedSpringEmitsSettle
+        );
+      }
       return;
     }
 
-    const height = host.hostHeight - host.translateY;
+    // A downward flick past the largest detent resolves as if from that detent
+    // so it moves one detent along. Any other release while overdragged
+    // resolves back to the largest detent and scales its spring velocity by the
+    // rubber-band slope to match the sheet's visual velocity.
+    const minTy = gesture.dragRange.minTy;
+    const lift = Math.max(0, minTy - host.translateY);
+    const slope =
+      lift > 0 ? rubberBandSlope(lift, Math.min(OVERDRAG_LIMIT, minTy)) : 1;
+    const isDownwardFlickFromOverdrag = lift > 0 && velocity > FLICK_VELOCITY;
+    const height =
+      host.hostHeight - (isDownwardFlickFromOverdrag ? minTy : host.translateY);
     const detents =
       gesture.dragDetents.length === host.detents.length
         ? gesture.dragDetents
@@ -475,7 +569,10 @@ export class SheetGestures {
       gesture.startingIndex,
       detents
     );
-    host.snapping.snapToIndex(index, velocity);
+    const targetTy = host.hostHeight - (detents[index]?.position ?? 0);
+    const settleVelocity =
+      lift > 0 && targetTy <= minTy ? velocity * slope : velocity;
+    host.snapping.snapToIndex(index, settleVelocity);
   }
 
   private releaseVelocity(gesture: Gesture) {

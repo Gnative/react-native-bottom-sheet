@@ -150,9 +150,18 @@ extension BottomSheetHostingView {
       let scale = contentScale(forCardWidth: card.width)
       current = scale > 0 ? card.height / scale : card.height
     }
-    let tallest = rawDetentSpecs.reduce(max(bounds.height, current)) { tallest, spec in
+    let lastIndex = rawDetentSpecs.count - 1
+    let lastDraggableIndex = rawDetentSpecs.lastIndex(where: { !$0.programmatic })
+    let tallest = rawDetentSpecs.enumerated().reduce(max(bounds.height, current)) { tallest, entry in
+      let (index, spec) = entry
       let scale = contentScale(for: spec.insets)
-      return scale > 0 ? max(tallest, cardHeightBound(for: spec) / scale) : tallest
+      guard scale > 0 else { return tallest }
+      var height = cardHeightBound(for: spec)
+      if index == lastIndex || index == lastDraggableIndex, height > 0 {
+        let room = max(0, bounds.height - height - spec.insets.bottom)
+        height += min(overdragLimit, room)
+      }
+      return max(tallest, height / scale)
     }
     let overflow = tallest - bounds.height
     return activeSpring != nil || isPanning ? max(overflow, previous) : overflow
@@ -234,19 +243,15 @@ extension BottomSheetHostingView {
   }
 
   func refreshDetentsFromLayout() {
+    // Fabric can set props on a recycled host before applying its new frame.
+    // Its detached bounds and status bar overlap cannot resolve detent heights.
+    // didMoveToWindow refreshes them on attachment.
+    guard window != nil else { return }
     resolveDetentsFromLayout()
     replayPendingIndexIfResolved()
   }
 
   private func resolveDetentsFromLayout() {
-    // While detached from a window (e.g. mid-commit, when Fabric reparents the
-    // host as ancestor view flattening changes), the status bar's overlap is not
-    // computable — its zero fallback would register as a detents change and
-    // trigger a spurious re-anchor snap that clobbers any queued snap request.
-    // Stay inert; didMoveToWindow refreshes geometry on reattach.
-    if hasLaidOut, window == nil {
-      return
-    }
     refreshContentHeightMarker()
     if !isPanning {
       activeDragRange = nil
@@ -275,15 +280,10 @@ extension BottomSheetHostingView {
     // was computed against — not the freshly resolved one.
     let previousMaxHeight =
       lastAppliedMaxDetentHeight.isFinite ? lastAppliedMaxDetentHeight : sheetContainerHeight
-    // Whether the scrim is currently fully opaque, i.e. the sheet is settled at
-    // or above the first non-zero detent. If so, a detent resize must not dip
-    // the scrim while the sheet re-anchors to the new geometry.
-    let wasScrimFull = hasLaidOut
-      && !isPanning
-      && modal
-      && firstOpenDetentPosition > 0
-      && currentSheetHeight + 0.5 >= firstOpenDetentPosition
-    scrimPinnedFull = scrimPinnedFull || wasScrimFull
+    // Keep the last rendered opacity as the starting bound for the new geometry.
+    if hasLaidOut, !isPanning, modal {
+      reanchorScrimOpacity = scrimView.alpha
+    }
     detentSpecs = resolvedDetents
 
     guard bounds.width > 0, bounds.height > 0, !detentSpecs.isEmpty else {
@@ -309,7 +309,7 @@ extension BottomSheetHostingView {
           velocity: 0,
           emitIndexChange: false,
           emitSettle: shouldEmitSettle,
-          preserveScrimPin: true
+          preserveScrimOpacity: true
         )
       } else {
         let currentVisibleHeight = previousMaxHeight - currentTranslationY
@@ -317,13 +317,13 @@ extension BottomSheetHostingView {
         let shouldAnimateHeight = shouldAnimateContentHeight(at: targetIndex)
         if abs(targetHeight - currentVisibleHeight) <= 0.5 {
           // No meaningful change.
+          reanchorScrimOpacity = nil
           setSheetTranslation(targetTy)
           emitPosition()
-          scrimPinnedFull = false
         } else if !shouldAnimateHeight {
+          reanchorScrimOpacity = nil
           setSheetTranslation(targetTy)
           emitPosition()
-          scrimPinnedFull = false
           eventDelegate?.bottomSheetHostingView(self, didSettle: targetIndex)
         } else {
           // The content detent changed (grew or shrank): re-anchor at the
@@ -337,7 +337,7 @@ extension BottomSheetHostingView {
             velocity: 0,
             emitIndexChange: false,
             emitSettle: true,
-            preserveScrimPin: true
+            preserveScrimOpacity: true
           )
         }
       }
