@@ -7,7 +7,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { BottomSheetPortalHostView } from './BottomSheetHostViews';
 
@@ -107,11 +107,42 @@ export const BottomSheetProvider = ({ children }: BottomSheetProviderProps) => {
 
   return (
     <PortalContext.Provider value={context}>
-      {children}
-      <PortalHost />
+      {Platform.OS === 'ios' ? (
+        <View
+          style={styles.backdrop}
+          pointerEvents="box-none"
+          collapsable={false}
+        >
+          {/* Transform only this dedicated sibling, never the portals.
+              Keep both frames real views so Fabric cannot flatten them together. */}
+          <View
+            style={styles.frame}
+            pointerEvents="box-none"
+            collapsable={false}
+          >
+            {children}
+          </View>
+          <PortalHost />
+        </View>
+      ) : (
+        <>
+          {children}
+          <PortalHost />
+        </>
+      )}
     </PortalContext.Provider>
   );
 };
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: '#000',
+  },
+  frame: {
+    flex: 1,
+  },
+});
 
 export const Portal = ({
   children,

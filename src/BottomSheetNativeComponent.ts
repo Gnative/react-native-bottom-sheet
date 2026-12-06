@@ -47,6 +47,9 @@ export interface NativeProps extends ViewProps {
   contentTopInsetOffset?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;
   modal: boolean;
   windowOverlay?: boolean;
+  scaleBackground?: CodegenTypes.WithDefault<boolean, false>;
+  // 0 uses the default 10-point side inset; otherwise the fully open scale.
+  backgroundScale?: CodegenTypes.WithDefault<CodegenTypes.Double, 0>;
   // When the sheet last opened, relative to other sheets (0 until it first
   // opens). A higher value raises a window-overlay sheet above the others and
   // ranks it first for Android portal close requests.

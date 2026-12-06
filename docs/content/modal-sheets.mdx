@@ -249,6 +249,45 @@ key events before the portal receives them.
 Inline `BottomSheet`, iOS physical-keyboard Escape, drag gestures, and
 programmatic index changes are not close requests.
 
+## Background scaling on iOS
+
+Set `scaleBackground` to scale down and round the app content behind a portal
+modal, revealing a black background. The native sheet position drives the effect
+during opening, dragging and closing, without JavaScript frame callbacks or
+resizing the app content.
+
+```tsx
+<BottomSheetProvider>
+  <AppContent />
+  <ModalBottomSheet
+    scaleBackground={0.92}
+    detents={[0, 400]}
+    index={index}
+    onIndexChange={setIndex}
+    surface={/* ... */}
+  >
+    {/* ... */}
+  </ModalBottomSheet>
+</BottomSheetProvider>
+```
+
+- `false` (the default) disables the effect.
+- `true` uses a default 10-point side inset.
+- A finite number greater than `0` and at most `1` sets the fully open scale.
+  For example, `0.92` is 92% size. Values near `1` have a proportionally smaller
+  downward offset; `1` adds no offset.
+
+Opening progress runs from closed to the first open detent, then stays fully
+open at higher detents. With several opted-in sheets, the greatest shrink wins
+without compounding scales. The provider's app content scales together; other
+portal sheets keep their original size. Closing or removing the final opted-in
+sheet restores the app content.
+
+This option requires `BottomSheetProvider` and is ignored on Android, web and
+with `windowOverlay`. It is disabled in landscape and when iOS Reduce Motion is
+enabled. It does not change `scaleContent`, which controls the sheet's own
+content scaling.
+
 ## Window overlay
 
 By default `ModalBottomSheet` renders through `BottomSheetProvider`’s portal.

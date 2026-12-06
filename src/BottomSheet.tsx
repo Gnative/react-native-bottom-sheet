@@ -13,7 +13,7 @@ import type {
   StyleProp,
   ViewStyle,
 } from 'react-native';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import {
   BottomSheetContentWrapperView,
@@ -38,6 +38,7 @@ import {
   resolveContentTopInset,
   resolveSurfaceStyle,
   type SurfaceStyle,
+  validateBackgroundScale,
   validateIndex,
   validateSettleDuration,
 } from './bottomSheetUtils';
@@ -309,6 +310,8 @@ type ModalOnlyBottomSheetProps = {
    * instead of the `BottomSheetProvider` portal.
    */
   windowOverlay?: boolean;
+  /** Native portal background effect used by `ModalBottomSheet`. */
+  scaleBackground?: boolean | number;
   /** Scrim color used by `ModalBottomSheet`. */
   scrimColor?: ColorValue;
   /** Scrim dismiss-control label used by `ModalBottomSheet`. */
@@ -353,6 +356,7 @@ export const BottomSheet = (props: BottomSheetProps) => {
     wrapNativeView,
     modal = false,
     windowOverlay = false,
+    scaleBackground = false,
     scrollCoordination,
     scrimColor,
     scrimAccessibilityLabel,
@@ -364,6 +368,9 @@ export const BottomSheet = (props: BottomSheetProps) => {
   const resolvedCollapseCoordination =
     typeof coordination === 'string' ? coordination : coordination.collapse;
   const usesWindowOverlay = modal && windowOverlay;
+  const canScaleBackground =
+    Platform.OS === 'ios' && modal && !usesWindowOverlay;
+  validateBackgroundScale(scaleBackground);
   // All real geometry — the sheet's frame, the content wrapper's bounds, and
   // the default top inset (the overlapping status-bar inset) — is measured
   // natively from the window the sheet actually lives in and flows into the
@@ -542,6 +549,12 @@ export const BottomSheet = (props: BottomSheetProps) => {
           contentTopInsetOffset={contentTopInsetOffset}
           modal={modal}
           windowOverlay={usesWindowOverlay}
+          scaleBackground={canScaleBackground && Boolean(scaleBackground)}
+          backgroundScale={
+            canScaleBackground && typeof scaleBackground === 'number'
+              ? scaleBackground
+              : 0
+          }
           openOrder={openOrder}
           hasCloseRequestHandler={hasCloseRequestHandler}
           scrollExpandCoordination={

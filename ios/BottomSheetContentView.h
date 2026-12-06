@@ -70,6 +70,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (CGFloat)currentContentOffsetX;
 - (CGFloat)currentContentOffsetY;
 - (CGFloat)currentContentScale;
+- (CGFloat)backgroundProgressForPosition:(CGFloat)position;
+- (CGFloat)currentBackgroundProgress;
 - (void)mountChildComponentView:(UIView *)childView atIndex:(NSInteger)index;
 - (void)unmountChildComponentView:(UIView *)childView;
 - (void)mountSurfaceComponentView:(UIView *)surfaceView atIndex:(NSInteger)index;

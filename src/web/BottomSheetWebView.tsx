@@ -59,6 +59,11 @@ export const BottomSheetView = (props: BottomSheetViewProps) => {
     contentTopInsetOffset = 0,
     modal,
     windowOverlay = false,
+    // Native portal effect; do not forward this prop to the DOM.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    scaleBackground,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    backgroundScale,
     openOrder = 0,
     hasCloseRequestHandler,
     scrollExpandCoordination,

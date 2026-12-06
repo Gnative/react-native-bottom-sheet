@@ -85,6 +85,16 @@
   return _impl.isSettling;
 }
 
+- (CGFloat)backgroundProgressForPosition:(CGFloat)position
+{
+  return [_impl backgroundProgressForPosition:position];
+}
+
+- (CGFloat)currentBackgroundProgress
+{
+  return _impl.currentBackgroundProgress;
+}
+
 - (NSInteger)scrollExpandCoordination
 {
   return _impl.scrollExpandCoordination;

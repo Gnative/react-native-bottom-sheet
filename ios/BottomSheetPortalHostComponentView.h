@@ -11,6 +11,7 @@ NS_ASSUME_NONNULL_BEGIN
 // Registers whether `sheet`, a portal sheet inside this host, currently blocks
 // the screen behind it. The host hides what the top registered sheet covers.
 - (void)setSheet:(UIView *)sheet isModal:(BOOL)isModal;
+- (void)setSheet:(UIView *)sheet backgroundProgress:(CGFloat)progress scale:(CGFloat)scale;
 
 @end
 

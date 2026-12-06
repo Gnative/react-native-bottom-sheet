@@ -270,3 +270,29 @@ The fullscreen demo covers inline, portal modal and window-overlay hosts, direct
 opening, preview/fullscreen transitions, scrolling to the last row, optional
 safe-area protection and handle adjustment. Device checks for rotation,
 notched/non-notched devices and interrupted springs remain required.
+
+## Portal background scaling on iOS
+
+`ModalBottomSheet` accepts `scaleBackground={true}` for a 10-point side inset or
+a numeric scale in `(0, 1]`, such as `0.92`. It defaults to `false` and is
+ignored on Android, web and with `windowOverlay`.
+
+Keep the provider's app-content frame separate from its portals. Its outer iOS
+frame supplies a fixed black backing; only the inner frame receives native layer
+transforms and rounded clipping. Do not resize the background, change the map
+camera or layers, or add JavaScript callbacks on each animation frame. The
+sheet's existing native drag and spring samples drive the effect.
+
+The opening fraction reaches one at the first positive detent and stays there at
+taller detents. Several sheets use their greatest shrink without multiplying
+scales. Detaching, recycling or removing a sheet must release its contribution
+and restore the app content after the last contribution ends.
+
+Downward movement decreases with the shrink amount. A scale of `0.999` must
+barely shift down, and `1` adds no vertical offset. The default retains its
+original top inset; stronger shrinking cannot increase that inset. Landscape and
+Reduce Motion disable the visual effect.
+
+Device checks must cover slow and interrupted dismissal, changing scales while
+open, stacked-sheet dismissal in either order, navigation transitions, rotation,
+safe areas and map interaction after closing. These remain manual native checks.

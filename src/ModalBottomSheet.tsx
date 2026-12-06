@@ -59,6 +59,18 @@ export interface ModalBottomSheetProps extends Omit<
    */
   windowOverlay?: boolean;
   /**
+   * Scale and round the provider's background as the sheet opens, following
+   * native gestures and settling. iOS portal presentation only;
+   * ignored on Android, web and with `windowOverlay`. Multiple sheets share one
+   * background transform, using the greatest shrink without compounding.
+   *
+   * Pass `true` for the default 10-point side inset, or a finite number
+   * greater than 0 and at most 1 for the fully open scale (e.g. 0.92 is 92%).
+   *
+   * @default false
+   */
+  scaleBackground?: boolean | number;
+  /**
    * Scrim color shown behind the modal sheet.
    *
    * @default 'transparent'

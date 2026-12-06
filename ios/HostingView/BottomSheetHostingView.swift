@@ -740,6 +740,18 @@ public final class BottomSheetHostingView: UIView {
     )
   }
 
+  @objc(backgroundProgressForPosition:)
+  public func backgroundProgress(forPosition position: CGFloat) -> CGFloat {
+    guard hasLaidOut, let firstOpen = detentSpecs.first(where: { $0.position > 0.5 }) else {
+      return 0
+    }
+    return min(1, max(0, position / firstOpen.position))
+  }
+
+  public var currentBackgroundProgress: CGFloat {
+    isPresented ? backgroundProgress(forPosition: currentSheetHeight) : 0
+  }
+
   func startDisplayLink() {
     guard displayLink == nil else { return }
     let link = CADisplayLink(target: self, selector: #selector(displayLinkFired(_:)))

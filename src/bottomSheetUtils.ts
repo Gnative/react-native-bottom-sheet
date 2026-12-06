@@ -657,6 +657,20 @@ export const validateIndex = (index: number, detentCount: number) => {
   }
 };
 
+/** Validates the optional fully open scale of a modal sheet's background. */
+export const validateBackgroundScale = (
+  scaleBackground: boolean | number | undefined
+) => {
+  if (
+    typeof scaleBackground === 'number' &&
+    (!Number.isFinite(scaleBackground) ||
+      scaleBackground <= 0 ||
+      scaleBackground > 1)
+  ) {
+    throw new Error('scaleBackground must be greater than 0 and at most 1.');
+  }
+};
+
 const SECONDS_LIKE_SETTLE_DURATION = 10;
 let hasWarnedAboutSettleDurationUnit = false;
 

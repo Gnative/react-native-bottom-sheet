@@ -132,16 +132,19 @@ class BottomSheetViewManager :
           "insetLeft" to inset("insetLeft"),
           "insetRight" to inset("insetRight"),
           "insetBottom" to inset("insetBottom"),
-          "borderRadius" to (if (map.hasKey("borderRadius")) map.getDouble("borderRadius") else -1.0),
-          "borderTopRadius" to (if (map.hasKey("borderTopRadius")) map.getDouble("borderTopRadius") else -1.0),
-          "borderBottomRadius" to (if (map.hasKey("borderBottomRadius")) map.getDouble("borderBottomRadius") else -1.0),
+          "borderRadius" to
+            (if (map.hasKey("borderRadius")) map.getDouble("borderRadius") else -1.0),
+          "borderTopRadius" to
+            (if (map.hasKey("borderTopRadius")) map.getDouble("borderTopRadius") else -1.0),
+          "borderBottomRadius" to
+            (if (map.hasKey("borderBottomRadius")) map.getDouble("borderBottomRadius") else -1.0),
           "widestCard" to (map.hasKey("widestCard") && map.getBoolean("widestCard")),
           "maxWidth" to inset("maxWidth"),
           "placementBias" to
             (if (map.hasKey("placementBias")) map.getDouble("placementBias") else 0.5),
           "scrimOpacity" to
             (if (map.hasKey("scrimOpacity")) map.getDouble("scrimOpacity") else 1.0),
-        ),
+        )
       )
     }
     view.setDetents(list)
@@ -181,6 +184,11 @@ class BottomSheetViewManager :
   override fun setModal(view: BottomSheetView, modal: Boolean) {
     view.modal = modal
   }
+
+  // iOS-only effect. The shared codegen interface still requires this setter.
+  override fun setScaleBackground(view: BottomSheetView, value: Boolean) = Unit
+
+  override fun setBackgroundScale(view: BottomSheetView, value: Double) = Unit
 
   override fun setWindowOverlay(view: BottomSheetView, value: Boolean) {
     view.setWindowOverlay(value)
@@ -236,7 +244,7 @@ class BottomSheetViewManager :
             blurRadius = shadow.getDouble("blurRadius").toFloat(),
             spreadDistance = shadow.getDouble("spreadDistance").toFloat(),
             color = shadowColor(view, shadow),
-          ),
+          )
         )
       }
     }

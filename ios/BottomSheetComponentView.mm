@@ -61,6 +61,8 @@ using namespace facebook::react;
   float _lastContentScale;
   BOOL _needsIndexSyncAfterRecycle;
   BOOL _windowOverlay;
+  BOOL _scaleBackground;
+  CGFloat _backgroundScale;
   NSInteger _openOrder;
   BottomSheetOverlayContainerView *_overlayContainer;
   RCTSurfaceTouchHandler *_overlayTouchHandler;
@@ -96,6 +98,8 @@ using namespace facebook::react;
 - (void)updateProps:(const Props::Shared &)props oldProps:(const Props::Shared &)oldProps
 {
   const auto &newViewProps = static_cast<const BottomSheetViewProps &>(*props);
+  _scaleBackground = newViewProps.scaleBackground;
+  _backgroundScale = newViewProps.backgroundScale;
   const auto &oldViewProps = static_cast<const BottomSheetViewProps &>(*_props);
 
   // Always update detents — the codegen struct lacks operator==.
@@ -234,6 +238,7 @@ using namespace facebook::react;
   }
 
   [super updateProps:props oldProps:oldProps];
+  [self updateBackgroundScale];
 }
 
 - (void)updateState:(const State::Shared &)state oldState:(const State::Shared &)oldState
@@ -378,6 +383,13 @@ using namespace facebook::react;
   [_portalHost setSheet:self isModal:!_windowOverlay && _sheetView.modal && _sheetView.isPresented];
 }
 
+- (void)updateBackgroundScale
+{
+  CGFloat progress = _scaleBackground && _sheetView.modal && !_windowOverlay
+      ? _sheetView.currentBackgroundProgress : 0;
+  [_portalHost setSheet:self backgroundProgress:progress scale:_backgroundScale];
+}
+
 /// Finds the portal host this sheet is mounted in. Fabric can move the view
 /// between parents, so this follows every window change and leaves the previous
 /// host first.
@@ -394,9 +406,11 @@ using namespace facebook::react;
   }
   if (host != _portalHost) {
     [_portalHost setSheet:self isModal:NO];
+    [_portalHost setSheet:self backgroundProgress:0 scale:0];
     _portalHost = host;
   }
   [self updateAccessibilityModality];
+  [self updateBackgroundScale];
 }
 
 /// Pushes the current natively measured geometry into the shadow tree: the
@@ -541,6 +555,7 @@ using namespace facebook::react;
 - (void)bottomSheetView:(BottomSheetContentView *)view didSettle:(NSInteger)index
 {
   [self updateAccessibilityModality];
+  [self updateBackgroundScale];
   if (_eventEmitter) {
     auto emitter = std::static_pointer_cast<const BottomSheetViewEventEmitter>(_eventEmitter);
     emitter->onSettle({.index = static_cast<int>(index)});
@@ -559,6 +574,11 @@ using namespace facebook::react;
 
   [self pushContentGeometry];
   [self updateAccessibilityModality];
+  // Use the supplied frame position: iOS predicts the upcoming render-server
+  // spring frame here, ahead of the layer's current presentation position.
+  CGFloat progress = _scaleBackground && _sheetView.modal && !_windowOverlay
+      ? [_sheetView backgroundProgressForPosition:position] : 0;
+  [_portalHost setSheet:self backgroundProgress:progress scale:_backgroundScale];
 }
 
 /// The shadow node applies these as a content-origin offset and scale so descendant
@@ -596,6 +616,7 @@ using namespace facebook::react;
 - (void)bottomSheetViewDidUpdateScrim:(BottomSheetContentView *)view
 {
   [self updateAccessibilityModality];
+  [self updateBackgroundScale];
 }
 
 - (void)prepareForRecycle
@@ -605,8 +626,11 @@ using namespace facebook::react;
   // reused instance starts from the default presentation.
   _windowOverlay = NO;
   _openOrder = 0;
+  _scaleBackground = NO;
+  _backgroundScale = 0;
   [self restoreInlinePresentation];
   [_portalHost setSheet:self isModal:NO];
+  [_portalHost setSheet:self backgroundProgress:0 scale:0];
   _portalHost = nil;
   _needsIndexSyncAfterRecycle = YES;
   [_sheetView resetSheetState];
