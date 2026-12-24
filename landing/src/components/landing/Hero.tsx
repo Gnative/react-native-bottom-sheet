@@ -1,3 +1,5 @@
+'use client';
+
 import {
   useCallback,
   useEffect,
@@ -9,10 +11,10 @@ import {
   type ReactNode,
   type Ref,
 } from 'react';
-import Link from '@docusaurus/Link';
 import { BottomSheet } from '@swmansion/react-native-bottom-sheet';
 import clsx from 'clsx';
 
+import { docsHref } from '@/lib/site';
 import { grab, useGrabbingCursor, useMouseDragsHandleOnly } from './shared/grab';
 import { SwmLogo } from './SwmLogo';
 import styles from './Hero.module.css';
@@ -110,7 +112,11 @@ const HeroCopy = ({
         and Android, and in JavaScript on the web. Everything you see is plain
         React Native.
       </p>
-      <Link className={styles.cta} to="/docs/getting-started" {...focus('cta')}>
+      <a
+        className={styles.cta}
+        href={docsHref('getting-started')}
+        {...focus('cta')}
+      >
         Get started
         <svg
           width="24"
@@ -125,7 +131,7 @@ const HeroCopy = ({
         >
           <path d="M5 12h14M12 5l7 7-7 7" />
         </svg>
-      </Link>
+      </a>
       {/* The current stop's line is the sheet's edge, so it's left out. */}
       {markers.map(
         ({ style }, i) =>

@@ -11,15 +11,19 @@ const DETENTS: Detent[] = [
   {
     value: 320,
     insets: { left: 16, right: 16, bottom: 32 },
-    borderTopRadius: 40,
-    borderBottomRadius: 8,
+    surfaceStyle: {
+      borderTopLeftRadius: 40,
+      borderTopRightRadius: 40,
+      borderBottomLeftRadius: 8,
+      borderBottomRightRadius: 8,
+    },
   },
   {
     value: '70%',
     insets: { left: 8, right: 8, bottom: 16 },
-    borderTopRadius: 12,
+    surfaceStyle: { borderTopLeftRadius: 12, borderTopRightRadius: 12 },
   },
-  { value: '100%', borderRadius: 0 },
+  { value: '100%', surfaceStyle: { borderRadius: 0 } },
 ];
 
 export const DetentRadiiScreen = () => {

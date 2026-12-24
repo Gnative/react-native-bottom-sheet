@@ -7,7 +7,8 @@ import { beforeAll, describe, expect, mock, test } from 'bun:test';
 mock.module('react-native', () => ({
   I18nManager: { isRTL: false, doLeftAndRightSwapInRTL: true },
   Platform: { OS: 'ios' },
-  processColor: (color: unknown) => color,
+  // Bun shares module mocks across test files, so this matches theirs.
+  processColor: (color: unknown) => (color === 'nope' ? null : color),
   StyleSheet: { flatten: (style: unknown) => style },
 }));
 
@@ -58,6 +59,49 @@ describe('normalizeDetents', () => {
   });
 });
 
+describe('detent corner radius', () => {
+  const normalize = (
+    detents: Parameters<typeof normalizeDetents>[0],
+    rtl = false
+  ) =>
+    normalizeDetents(
+      detents,
+      0,
+      { maxWidth: 0, placementBias: 0.5 },
+      true,
+      rtl,
+      [32, 24, 16, 8]
+    );
+
+  test('inherits the sheet shape and resolves only the overridden corners', () => {
+    expect(
+      normalize(
+        [
+          { value: 0, surfaceStyle: { borderRadius: -1 } },
+          '30%',
+          { value: '40%', surfaceStyle: {} },
+          { value: '50%', surfaceStyle: { borderBottomLeftRadius: 0 } },
+          {
+            value: '100%',
+            surfaceStyle: { borderRadius: 0, borderTopStartRadius: 12 },
+          },
+        ],
+        true
+      ).map((detent) => detent.cornerRadii)
+    ).toEqual([[], [], [], [32, 24, 16, 0], [0, 12, 0, 0]]);
+  });
+
+  test('validates per-detent radii', () => {
+    for (const radius of [-1, Infinity, NaN]) {
+      expect(() =>
+        normalize([
+          { value: 300, surfaceStyle: { borderBottomEndRadius: radius } },
+        ])
+      ).toThrow('borderBottomEndRadius');
+    }
+  });
+});
+
 describe('web placement', () => {
   const rawDetent = (placementBias: number) => ({
     value: 300,
@@ -72,9 +116,6 @@ describe('web placement', () => {
     maxWidth: 400,
     placementBias,
     scrimOpacity: 1,
-    borderRadius: -1,
-    borderTopRadius: -1,
-    borderBottomRadius: -1,
   });
   const host = (placementBias: number) => ({
     elements: { host: { clientWidth: 1000 } } as never,
@@ -145,6 +186,7 @@ describe('web placement', () => {
       rawDetents: detents,
       hostHeight: 900,
       statusBarOverlap: 0,
+      stackDrop: 0,
       widestCardInsets: noInsets,
       lastReportedError: null,
       emit: () => {},
@@ -176,6 +218,7 @@ describe('web placement', () => {
       rawDetents: detents,
       hostHeight: 900,
       statusBarOverlap: 0,
+      stackDrop: 0,
       widestCardInsets: noInsets,
       lastReportedError: null,
       emit: () => {},
@@ -207,6 +250,7 @@ describe('web placement', () => {
       rawDetents: detents,
       hostHeight: 900,
       statusBarOverlap: 0,
+      stackDrop: 0,
       widestCardInsets: noInsets,
       lastReportedError: null,
       emit: () => {},

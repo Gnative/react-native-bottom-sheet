@@ -108,6 +108,7 @@ extension BottomSheetHostingView {
   /// content region, so bounding the region by it would be circular.
   private func cardHeightBound(for spec: RawDetentSpec) -> CGFloat {
     let available = availableCardHeight(for: spec)
+    let tallest = tallestCardHeight(for: spec)
     let bound: CGFloat
     switch spec.kind {
     case .points:
@@ -115,16 +116,34 @@ extension BottomSheetHostingView {
     case .percentage:
       bound = available * spec.value
     case .content, .fullscreen:
-      bound = available
+      bound = tallest
     }
-    return min(max(0, bound), available)
+    return min(max(0, bound), tallest)
   }
 
-  /// The tallest the card can be at a detent: the host's height, less the
-  /// detent's top and bottom insets. Percentages resolve against it, so `100%`
-  /// fits.
+  /// The space a detent's insets leave the card: the host's height, less its
+  /// top and bottom insets. Percentages resolve against it, so `100%` fits.
   private func availableCardHeight(for spec: RawDetentSpec) -> CGFloat {
     max(0, bounds.height - (spec.insets.top ?? (spec.kind == .fullscreen ? 0 : statusBarOverlap)) - spec.insets.bottom)
+  }
+
+  /// The tallest the card may get at a detent: the available height, less the
+  /// drop for a stacked sheet on the default top inset. Its card then stops
+  /// below the edges of the sheets it covers, as native iOS sheets do, while
+  /// its percentages still match those of the sheet beneath.
+  private func tallestCardHeight(for spec: RawDetentSpec) -> CGFloat {
+    let available = availableCardHeight(for: spec)
+    return stacked && spec.insets.top == nil ? max(0, available - stackDrop) : available
+  }
+
+  /// How much lower the stack's drop makes the tallest detent rest, or nil when
+  /// it doesn't reach the height the drop caps.
+  var tallestDrop: CGFloat? {
+    guard stacked, let spec = rawDetentSpecs.last, let tallest = detentSpecs.last,
+          spec.insets.top == nil
+    else { return nil }
+    let cap = tallestCardHeight(for: spec) + spec.insets.bottom
+    return tallest.position >= cap - 0.5 ? stackDrop : nil
   }
 
   /// The natively measured inset of the content region: the gap between the
@@ -198,7 +217,7 @@ extension BottomSheetHostingView {
           measuredContentHeight.map { $0 * contentScale(for: spec.insets) }
             ?? unresolvedContentDetentHeight(after: index, maxHeight: maxHeight)
       }
-      let resolvedHeight = min(max(0, height), available)
+      let resolvedHeight = min(max(0, height), tallestCardHeight(for: spec))
       let position = resolvedHeight > 0 ? resolvedHeight + spec.insets.bottom : 0
       if let previous = resolvedDetents.last, position < previous.position {
         let message =
@@ -210,7 +229,7 @@ extension BottomSheetHostingView {
         return nil
       }
       resolvedDetents.append(
-        DetentSpec(position: position, programmatic: spec.programmatic, insets: spec.insets, borderRadius: spec.borderRadius, borderTopRadius: spec.borderTopRadius, borderBottomRadius: spec.borderBottomRadius)
+        DetentSpec(position: position, programmatic: spec.programmatic, insets: spec.insets)
       )
     }
 
@@ -236,7 +255,7 @@ extension BottomSheetHostingView {
         continue
       }
       // Whatever its inset, this detent must not rise above the next one's top.
-      return min(max(0, height), available) + spec.insets.bottom
+      return min(max(0, height), tallestCardHeight(for: spec)) + spec.insets.bottom
         - rawDetentSpecs[index].insets.bottom
     }
     return maxHeight

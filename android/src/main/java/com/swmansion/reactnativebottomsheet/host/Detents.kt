@@ -12,6 +12,7 @@ import com.swmansion.reactnativebottomsheet.closerequest.CloseRequestPresentatio
 /** Resolves the detents from props and layout, and keeps the sheet anchored to the result. */
 internal class Detents(
   private val state: SheetState,
+  private val card: Card,
   private val clipContainer: BottomSheetCardClipLayout,
   private val scrim: Scrim,
   private val contentRegion: ContentRegion,
@@ -38,7 +39,7 @@ internal class Detents(
     val hostWidth = state.width.toFloat()
     val isNarrowedByMaxWidth = state.columnWidth(hostWidth) < hostWidth
     state.hasCardGaps = state.hasInsetGaps || isNarrowedByMaxWidth
-    clipContainer.setClipsToCard(state.hasCardGaps)
+    card.updateClipping()
   }
 
   fun setDetents(raw: List<Map<String, Any>>) {
@@ -76,9 +77,6 @@ internal class Detents(
             right = inset("insetRight"),
             bottom = inset("insetBottom"),
           ),
-        borderRadius = ((dict["borderRadius"] as? Number)?.toFloat() ?: -1f).let { if (it < 0f) -1f else it * state.density },
-        borderTopRadius = ((dict["borderTopRadius"] as? Number)?.toFloat() ?: -1f).let { if (it < 0f) -1f else it * state.density },
-        borderBottomRadius = ((dict["borderBottomRadius"] as? Number)?.toFloat() ?: -1f).let { if (it < 0f) -1f else it * state.density },
         widestCard = dict["widestCard"] as? Boolean ?: false,
       )
     }
@@ -113,6 +111,14 @@ internal class Detents(
     contentRegion.recomputeNativeGeometry()
     scrim.scrimOpacities = newScrimOpacities
     refreshDetentsFromLayout()
+    val cornerStyles = entries.map { entry ->
+      (entry["cornerRadii"] as? List<*>)
+        ?.takeIf { it.size == 4 }
+        ?.map {
+          (it as Number).toFloat() * state.density
+        }
+    }
+    card.setDetentCornerRadii(cornerStyles.takeIf { styles -> styles.any { it != null } })
     // The re-resolved detents can change the card's shape at its current position.
     contentRegion.recomputeNativeGeometry()
     if (scrim.scrimOpacities != previousScrimOpacities) scrim.updateScrim()
@@ -197,7 +203,7 @@ internal class Detents(
           DetentKind.CONTENT ->
             measuredContentHeight?.let { it * state.contentScale(spec.insets) }
               ?: unresolvedContentDetentHeight(index, maxHeight)
-        }.coerceIn(0f, available)
+        }.coerceIn(0f, state.tallestCardHeight(spec))
       val position = if (height > 0f) height + spec.insets.bottom else 0f
       previousPosition?.let {
         if (position < it) {
@@ -207,7 +213,7 @@ internal class Detents(
         }
       }
       previousPosition = position
-      DetentSpec(position = position, programmatic = spec.programmatic, insets = spec.insets, borderRadius = spec.borderRadius, borderTopRadius = spec.borderTopRadius, borderBottomRadius = spec.borderBottomRadius)
+      DetentSpec(position = position, programmatic = spec.programmatic, insets = spec.insets)
     }
   }
 
@@ -223,8 +229,8 @@ internal class Detents(
         DetentKind.FULLSCREEN, DetentKind.CONTENT -> available
       }
     // Whatever its inset, this detent must not rise above the next one's top.
-    return nextBoundHeight.coerceIn(0f, available) + nextBound.insets.bottom -
-      state.rawDetentSpecs[index].insets.bottom
+    return nextBoundHeight.coerceIn(0f, state.tallestCardHeight(nextBound)) +
+      nextBound.insets.bottom - state.rawDetentSpecs[index].insets.bottom
   }
 
   fun refreshDetentsFromLayout() {

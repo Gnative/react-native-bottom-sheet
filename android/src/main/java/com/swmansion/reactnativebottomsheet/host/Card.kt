@@ -1,5 +1,6 @@
 package com.swmansion.reactnativebottomsheet.host
 
+import android.graphics.Color
 import android.view.View
 import com.swmansion.reactnativebottomsheet.BottomSheetCardClipLayout
 import com.swmansion.reactnativebottomsheet.BottomSheetCardShadowView
@@ -25,18 +26,57 @@ internal class Card(
   var shadowContentOffsetX = 0f
   var shadowContentScale = 1f
 
-  private var baseCornerRadii = FloatArray(4)
+  private val surfaceRadii = FloatArray(4)
+  private val interpolatedRadii = FloatArray(4)
+  private var shadows: List<CardShadow> = emptyList()
+  private var shadowRadii: List<FloatArray> = emptyList()
+  private var detentCornerRadii: List<List<Float>?>? = null
+  private var cornerRadiiDirty = false
 
   /** Physical corner radii of the card in dp: top-left, top-right, bottom-right, bottom-left. */
   fun setSurfaceCornerRadii(values: List<Float>) {
-    val radii = FloatArray(4) { (values.getOrNull(it) ?: 0f).coerceAtLeast(0f) * state.density }
-    baseCornerRadii = radii
+    for (i in surfaceRadii.indices) {
+      surfaceRadii[i] = (values.getOrNull(i) ?: 0f).coerceAtLeast(0f) * state.density
+    }
+    cornerRadiiDirty = true
     updateCardGeometry()
+  }
+
+  fun setDetentCornerRadii(values: List<List<Float>?>?) {
+    if (detentCornerRadii == values) return
+    detentCornerRadii = values
+    updateClipping()
+    cornerRadiiDirty = true
+    updateCardGeometry()
+  }
+
+  fun updateClipping() {
+    clipContainer.setClipsToCard(state.hasCardGaps || detentCornerRadii != null)
+  }
+
+  private fun updateCornerRadii(position: Float) {
+    val styles = detentCornerRadii
+    if (!cornerRadiiDirty && styles == null) return
+    cornerRadiiDirty = false
+    val radii = interpolatedRadii
+    resolveCornerRadii(position, state.detentSpecs, styles.orEmpty(), surfaceRadii, radii)
+    for (i in shadows.indices) {
+      resolveCornerRadii(
+        position,
+        state.detentSpecs,
+        styles.orEmpty(),
+        surfaceRadii,
+        shadowRadii[i],
+        shadows[i].spreadDistance,
+      )
+    }
+    clipContainer.setCornerRadii(radii)
+    for (shadowView in shadowViews) shadowView.setCornerRadii(radii, shadowRadii)
   }
 
   /** Outset card shadows, with lengths in dp. */
   fun setSurfaceShadows(values: List<CardShadow>) {
-    val shadows = values.map {
+    shadows = values.map {
       it.copy(
         offsetX = it.offsetX * state.density,
         offsetY = it.offsetY * state.density,
@@ -44,6 +84,8 @@ internal class Card(
         spreadDistance = it.spreadDistance * state.density,
       )
     }
+    shadowRadii = shadows.map { FloatArray(4) }
+    cornerRadiiDirty = true
     for (shadowView in shadowViews) shadowView.setShadows(shadows)
     updateCardGeometry()
   }
@@ -77,6 +119,36 @@ internal class Card(
   }
 
   /**
+   * Dims the card while stacked sheets cover it: [color], faded by [opacity], and [overColor],
+   * faded by [overOpacity], drawn over it while a deeper dim fades in. Null clears either.
+   */
+  fun setStackDim(color: Int?, opacity: Float, overColor: Int?, overOpacity: Float) =
+    clipContainer.setDim(
+      color ?: Color.TRANSPARENT,
+      if (color == null) 0f else opacity,
+      overColor ?: Color.TRANSPARENT,
+      if (overColor == null) 0f else overOpacity,
+    )
+
+  // How far the stacked sheets above move the card up, or down when negative, as they push it back.
+  // The card and its shadows move inside the sheet container, whose translation stays the sheet's
+  // position, so in its coordinates, before its scale.
+  private var stackShift = 0f
+
+  fun setStackShift(shift: Float) {
+    if (shift == stackShift) return
+    stackShift = shift
+    clipContainer.translationY = -shift
+    updateCardGeometry()
+  }
+
+  /** The card's left and right edges at a sheet position, in sheet-container coordinates. */
+  fun cardSidesAt(position: Float): Pair<Float, Float> {
+    val span = state.placeCard(cardInsetsAt(position), state.sheetContainer.width.toFloat())
+    return span.left to span.left + span.width
+  }
+
+  /**
    * Keeps the card clip and shadows in step with the sheet, in sheet-container coordinates. For a
    * sheet position (the height of the sheet's top above the host's bottom) at or above the first
    * open detent, the card's bottom stays above the bottom gap and its side gaps blend between
@@ -88,38 +160,15 @@ internal class Card(
    */
   fun updateCardGeometry() {
     val position = currentPosition()
-    val radii = cardRadiiAt(position)
-    clipContainer.setCornerRadii(radii)
-    for (shadowView in shadowViews) shadowView.setCornerRadii(radii)
     val insets = cardInsetsAt(position)
     val span = state.placeCard(insets, state.sheetContainer.width.toFloat())
     val left = span.left
     val right = left + span.width
     val bottom = cardBottomAt(position, insets)
+    updateCornerRadii(position)
     clipContainer.setCard(left, 0f, right, bottom)
     updateContentTransform(left, right)
     updateCardShadows(left, right, bottom)
-  }
-
-  private fun cardRadiiAt(position: Float): FloatArray {
-    val open = state.detentSpecs.filter { it.position > 0f }
-    var lower = open.firstOrNull() ?: return baseCornerRadii
-    fun radii(spec: DetentSpec) =
-      FloatArray(4) { index ->
-        val radius = if (index < 2) spec.borderTopRadius else spec.borderBottomRadius
-        if (radius < 0f) baseCornerRadii[index] else radius
-      }
-    for (upper in open.drop(1)) {
-      if (position <= upper.position) {
-        val span = upper.position - lower.position
-        val t = if (span <= 0f) 1f else ((position - lower.position) / span).coerceIn(0f, 1f)
-        val from = radii(lower)
-        val to = radii(upper)
-        return FloatArray(4) { from[it] + (to[it] - from[it]) * t }
-      }
-      lower = upper
-    }
-    return radii(lower)
   }
 
   private fun currentPosition(): Float =
@@ -197,13 +246,20 @@ internal class Card(
     if (split >= shadowTop.edgeBand && shapeHeight >= cardBottom) {
       // Both copies are drawn at the container's height, which only changes with the layout.
       // The join is far enough from both edges that the copies match there.
-      shadowTop.place(cardLeft, cardRight, shapeHeight, 0f, Float.NEGATIVE_INFINITY, split)
+      shadowTop.place(
+        cardLeft,
+        cardRight,
+        shapeHeight,
+        -stackShift,
+        Float.NEGATIVE_INFINITY,
+        split - stackShift,
+      )
       shadowBottom.place(
         cardLeft,
         cardRight,
         shapeHeight,
-        round(cardBottom - shapeHeight),
-        split,
+        round(cardBottom - shapeHeight) - stackShift,
+        split - stackShift,
         Float.POSITIVE_INFINITY,
       )
     } else {
@@ -212,7 +268,7 @@ internal class Card(
         cardLeft,
         cardRight,
         cardBottom,
-        0f,
+        -stackShift,
         Float.NEGATIVE_INFINITY,
         Float.POSITIVE_INFINITY,
       )
@@ -235,11 +291,15 @@ internal class Card(
   }
 
   /** Whether `(x, y)`, in host coordinates, falls on the card as it is drawn. */
-  fun cardContains(x: Float, y: Float): Boolean =
-    clipContainer.cardContains(
-      x - state.sheetContainer.left - state.sheetContainer.translationX,
-      y - state.sheetContainer.top - state.sheetContainer.translationY,
+  fun cardContains(x: Float, y: Float): Boolean {
+    val container = state.sheetContainer
+    val localX = x - container.left - container.translationX - container.pivotX
+    val localY = y - container.top - container.translationY - container.pivotY
+    return clipContainer.cardContains(
+      localX / container.scaleX + container.pivotX,
+      localY / container.scaleY + container.pivotY + stackShift,
     )
+  }
 
   fun layoutSheetChildren(containerWidth: Int, containerHeight: Int) {
     // The clip container keeps the sheet container's full size, so its

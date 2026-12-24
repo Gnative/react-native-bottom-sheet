@@ -22,10 +22,18 @@ function fixture(scaleContent, maxWidth = 0) {
       {
         value: 300,
         insets: { left: 40, right: 40 },
-        borderTopRadius: 24,
-        borderBottomRadius: 8,
+        surfaceStyle: {
+          borderTopLeftRadius: 24,
+          borderTopRightRadius: 24,
+          borderBottomLeftRadius: 8,
+          borderBottomRightRadius: 8,
+        },
       },
-      { value: 600, insets: { left: 8, right: 8 }, borderRadius: 0 },
+      {
+        value: 600,
+        insets: { left: 8, right: 8 },
+        surfaceStyle: { borderRadius: 0 },
+      },
     ],
     0,
     { maxWidth, placementBias: 0.5 },
@@ -34,7 +42,12 @@ function fixture(scaleContent, maxWidth = 0) {
   );
   const host = {
     elements,
-    config: { scaleContent, cornerRadii: [0, 0, 0, 0], shadows: [] },
+    config: {
+      scaleContent,
+      detents: rawDetents,
+      cornerRadii: [0, 0, 0, 0],
+      shadows: [],
+    },
     hostHeight: 800,
     translateY: 500,
     rawDetents,

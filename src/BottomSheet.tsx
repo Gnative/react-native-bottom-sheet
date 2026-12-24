@@ -21,7 +21,7 @@ import {
   BottomSheetSurfaceView,
 } from './BottomSheetHostViews';
 import type { NativeProps } from './BottomSheetNativeComponent';
-import { Portal } from './BottomSheetProvider';
+import { Portal, useStackLevels } from './BottomSheetProvider';
 import { isLayoutRTL } from './layoutDirection';
 import {
   crowdedInsetsWarning,
@@ -135,8 +135,9 @@ export interface BottomSheetProps {
    * caps them to the available geometry.
    *
    * Each detent is a bare value or an object with its options:
-   * `programmatic`, `insets`, and, on `ModalBottomSheet`, `scrimOpacity`. A
-   * detent without an option takes its default.
+   * `programmatic`, `insets`, `surfaceStyle`,
+   * and, on `ModalBottomSheet`, `scrimOpacity`. A detent without an option
+   * takes its default.
    *
    * A detent’s value is the height of the card, and percentages resolve against
    * the available space: the host’s height minus `topInset` and that detent’s
@@ -160,8 +161,9 @@ export interface BottomSheetProps {
   /**
    * The minimum space between the card’s top and the host’s top, in points,
    * at every detent. Defaults to the part of the status bar that overlaps the
-   * host, so the card stops below it; pass a lower value, or `0`, to go under
-   * the status bar.
+   * host, so the card stops below it (a modal sheet in a `stacked` provider
+   * stops lower still, so the edges of the sheets beneath it show); pass a lower
+   * value, or `0`, to go under the status bar.
    *
    * @default The part of the status bar that overlaps the host.
    */
@@ -371,6 +373,10 @@ export const BottomSheet = (props: BottomSheetProps) => {
   const canScaleBackground =
     Platform.OS === 'ios' && modal && !usesWindowOverlay;
   validateBackgroundScale(scaleBackground);
+  // A provider that sets `stacked` stacks every modal sheet within it,
+  // `windowOverlay` ones included.
+  const stackLevels = useStackLevels();
+  const isStacked = modal && stackLevels !== null;
   // All real geometry — the sheet's frame, the content wrapper's bounds, and
   // the default top inset (the overlapping status-bar inset) — is measured
   // natively from the window the sheet actually lives in and flows into the
@@ -386,6 +392,10 @@ export const BottomSheet = (props: BottomSheetProps) => {
   validateSettleDuration(settleDuration);
   const isRTL = isLayoutRTL();
   const resolvedMaxWidth = resolveMaxWidth(maxWidth);
+  const { cornerRadii, cornerCurve, shadows, elevation, shadowColor } = useMemo(
+    () => resolveSurfaceStyle(surfaceStyle, isRTL),
+    [surfaceStyle, isRTL]
+  );
   const normalizedDetents = normalizeDetents(
     detents,
     topInset,
@@ -395,6 +405,7 @@ export const BottomSheet = (props: BottomSheetProps) => {
     },
     modal,
     isRTL,
+    cornerRadii,
     fullscreenTopOffset
   );
   const nativeContentTopInset = resolveContentTopInset(
@@ -438,10 +449,6 @@ export const BottomSheet = (props: BottomSheetProps) => {
       setOpenOrder(++lastOpenOrder);
     }
   }
-  const { cornerRadii, cornerCurve, shadows, elevation, shadowColor } = useMemo(
-    () => resolveSurfaceStyle(surfaceStyle, isRTL),
-    [surfaceStyle, isRTL]
-  );
   const handleIndexChange = (event: { nativeEvent: { index: number } }) => {
     onIndexChange?.(event.nativeEvent.index);
   };
@@ -556,6 +563,8 @@ export const BottomSheet = (props: BottomSheetProps) => {
               : 0
           }
           openOrder={openOrder}
+          stacked={isStacked}
+          stackLevels={isStacked ? stackLevels : undefined}
           hasCloseRequestHandler={hasCloseRequestHandler}
           scrollExpandCoordination={
             SCROLL_COORDINATION_LEVEL[resolvedExpandCoordination]

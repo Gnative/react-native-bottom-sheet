@@ -18,6 +18,7 @@ import com.facebook.react.uimanager.ViewManagerDelegate
 import com.facebook.react.uimanager.events.Event
 import com.facebook.react.viewmanagers.BottomSheetViewManagerDelegate
 import com.facebook.react.viewmanagers.BottomSheetViewManagerInterface
+import com.swmansion.reactnativebottomsheet.host.StackLevel
 
 @ReactModule(name = BottomSheetViewManager.NAME)
 class BottomSheetViewManager :
@@ -132,13 +133,10 @@ class BottomSheetViewManager :
           "insetLeft" to inset("insetLeft"),
           "insetRight" to inset("insetRight"),
           "insetBottom" to inset("insetBottom"),
-          "borderRadius" to
-            (if (map.hasKey("borderRadius")) map.getDouble("borderRadius") else -1.0),
-          "borderTopRadius" to
-            (if (map.hasKey("borderTopRadius")) map.getDouble("borderTopRadius") else -1.0),
-          "borderBottomRadius" to
-            (if (map.hasKey("borderBottomRadius")) map.getDouble("borderBottomRadius") else -1.0),
           "widestCard" to (map.hasKey("widestCard") && map.getBoolean("widestCard")),
+          "cornerRadii" to
+            (if (map.hasKey("cornerRadii")) map.getArray("cornerRadii")?.toArrayList() else null)
+              .orEmpty(),
           "maxWidth" to inset("maxWidth"),
           "placementBias" to
             (if (map.hasKey("placementBias")) map.getDouble("placementBias") else 0.5),
@@ -192,6 +190,27 @@ class BottomSheetViewManager :
 
   override fun setWindowOverlay(view: BottomSheetView, value: Boolean) {
     view.setWindowOverlay(value)
+  }
+
+  override fun setStacked(view: BottomSheetView, value: Boolean) {
+    view.setStacked(value)
+  }
+
+  override fun setStackLevels(view: BottomSheetView, value: ReadableArray?) {
+    val levels = mutableListOf<StackLevel>()
+    if (value != null) {
+      for (i in 0 until value.size()) {
+        val level = value.getMap(i) ?: continue
+        levels.add(
+          StackLevel(
+            peek = level.getDouble("peek").toFloat(),
+            inset = level.getDouble("inset").toFloat(),
+            dimColor = processedColor(view, level, "dimColor", Color.TRANSPARENT),
+          ),
+        )
+      }
+    }
+    view.setStackLevels(levels)
   }
 
   override fun setOpenOrder(view: BottomSheetView, value: Int) {
@@ -259,15 +278,23 @@ class BottomSheetViewManager :
     view.setSurfaceShadowColor(value ?: Color.BLACK)
   }
 
-  // Processed colors arrive as numbers, or as maps for `PlatformColor`.
-  private fun shadowColor(view: BottomSheetView, shadow: ReadableMap): Int {
+  private fun shadowColor(view: BottomSheetView, shadow: ReadableMap): Int =
+    processedColor(view, shadow, "color", Color.BLACK)
+
+  // Processed colors nested in other props arrive as numbers, or as maps for `PlatformColor`.
+  private fun processedColor(
+    view: BottomSheetView,
+    map: ReadableMap,
+    key: String,
+    fallback: Int,
+  ): Int {
     val value: Any? =
-      when (shadow.getType("color")) {
-        ReadableType.Number -> shadow.getDouble("color")
-        ReadableType.Map -> shadow.getMap("color")
+      when (map.getType(key)) {
+        ReadableType.Number -> map.getDouble(key)
+        ReadableType.Map -> map.getMap(key)
         else -> null
       }
-    return ColorPropConverter.getColor(value, view.context, Color.BLACK)
+    return ColorPropConverter.getColor(value, view.context, fallback)
   }
 
   // Android always draws circular corners; the curve applies on iOS only.

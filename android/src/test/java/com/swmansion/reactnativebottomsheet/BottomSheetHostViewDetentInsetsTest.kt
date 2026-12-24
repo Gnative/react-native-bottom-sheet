@@ -82,8 +82,7 @@ class BottomSheetHostViewDetentInsetsTest {
   @Test
   fun `a detent can round its top while leaving its bottom square`() {
     val detents = listOf(points(0.0), points(300.0) + mapOf(
-      "borderTopRadius" to 28.0,
-      "borderBottomRadius" to 0.0,
+      "cornerRadii" to listOf(28.0, 28.0, 0.0, 0.0),
     ))
     withSheet(detents) { sheet ->
       val d = sheet.density
@@ -96,8 +95,7 @@ class BottomSheetHostViewDetentInsetsTest {
   @Test
   fun `a detent can round its bottom while leaving its top square`() {
     val detents = listOf(points(0.0), points(300.0) + mapOf(
-      "borderTopRadius" to 0.0,
-      "borderBottomRadius" to 28.0,
+      "cornerRadii" to listOf(0.0, 0.0, 28.0, 28.0),
     ))
     withSheet(detents) { sheet ->
       val d = sheet.density

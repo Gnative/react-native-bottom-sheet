@@ -41,11 +41,23 @@ export const FullscreenDetentsScreen = () => {
       {
         value: 320,
         insets: { left: 10, right: 10, bottom: 10 },
-        borderTopRadius: 24,
-        borderBottomRadius: 52,
+        surfaceStyle: {
+          borderTopLeftRadius: 24,
+          borderTopRightRadius: 24,
+          borderBottomLeftRadius: 52,
+          borderBottomRightRadius: 52,
+        },
       },
-      { value: '100%', borderTopRadius: 16, borderBottomRadius: 62 },
-      { value: 'fullscreen', borderRadius: 0 },
+      {
+        value: '100%',
+        surfaceStyle: {
+          borderTopLeftRadius: 16,
+          borderTopRightRadius: 16,
+          borderBottomLeftRadius: 62,
+          borderBottomRightRadius: 62,
+        },
+      },
+      { value: 'fullscreen', surfaceStyle: { borderRadius: 0 } },
     ],
     surfaceStyle: { boxShadow: '0px -4px 16px rgba(0, 0, 0, 0.2)' },
     surface: <View style={styles.surface} />,

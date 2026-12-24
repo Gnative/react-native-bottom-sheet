@@ -1,4 +1,4 @@
-import Footer from '@theme/Footer';
+import { Footer } from '@/components/Footer';
 
 import { LogoWheel } from './LogoWheel';
 import styles from './styles.module.css';

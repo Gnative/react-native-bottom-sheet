@@ -27,16 +27,26 @@ function fixture({
     ])
   );
   const rawDetents = normalizeDetents(
-    [0, 320, { value: 'fullscreen', insets: { bottom }, borderRadius: 0 }],
+    [
+      0,
+      320,
+      {
+        value: 'fullscreen',
+        insets: { bottom },
+        surfaceStyle: { borderRadius: 0 },
+      },
+    ],
     undefined,
     { maxWidth: 0, placementBias: 0.5 },
     false,
     false,
+    [],
     offset
   );
   const host = {
     elements,
     config: {
+      detents: rawDetents,
       scaleContent,
       contentTopInset: boundary,
       cornerRadii: [24, 24, 8, 8],
@@ -264,6 +274,7 @@ describe('fullscreen detents and safe content', () => {
           { maxWidth: 0, placementBias: 0.5 },
           false,
           false,
+          [],
           value
         )
       ).toThrow();

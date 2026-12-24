@@ -19,9 +19,7 @@ export type RawDetent = Readonly<{
   placementBias: number;
   /** The scrim’s opacity at this detent, in 0-1. */
   scrimOpacity: number;
-  borderRadius: number;
-  borderTopRadius: number;
-  borderBottomRadius: number;
+  cornerRadii?: ReadonlyArray<number>;
 }>;
 
 export type ResolvedDetent = Readonly<{
@@ -48,6 +46,12 @@ export type BottomSheetWebConfig = Readonly<{
   hasCloseRequestHandler: boolean;
   /** When the sheet last opened, relative to other sheets. */
   openOrder: number;
+  /** Whether the sheet is presented in the overlay layer, above portal sheets. */
+  windowOverlay: boolean;
+  /** Whether the sheet pushes back the open modal sheets beneath it. */
+  stacked: boolean;
+  /** How a stacked sheet pushes back the sheets beneath it, nearest first. */
+  stackLevels: ReadonlyArray<WebStackLevel>;
   scrollExpandCoordination: number;
   scrollCollapseCoordination: number;
   /** Seconds the settle spring takes. 0 uses the default. */
@@ -92,4 +96,16 @@ export type BottomSheetWebElements = Readonly<{
   /** Spans the sheet like `content`, so one transform scales the surface. */
   surface: HTMLElement;
   content: HTMLElement;
+  /** Dims the card while stacked sheets cover it, above the surface and content. */
+  stackDim: HTMLElement;
+  /** Over `stackDim`, the deeper level's dim it crossfades to. */
+  stackDimOver: HTMLElement;
+}>;
+
+/** How a stacked sheet pushes back one sheet beneath it; see `StackLevel`. */
+export type WebStackLevel = Readonly<{
+  peek: number;
+  inset: number;
+  /** Processed, or a CSS color string. */
+  dimColor: ColorValue;
 }>;
