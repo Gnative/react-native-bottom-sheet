@@ -1,5 +1,9 @@
 # Contours port onto upstream main
 
+Historical port log. For the current upstream baseline, supported radius API and
+customization/PR inventory, see
+[Contours.md](./Contours.md#current-customization-inventory--2026-12-24).
+
 Branch: `contours-main-port`, based on upstream 1.0.0 main (`33270c52`).
 
 Implemented:

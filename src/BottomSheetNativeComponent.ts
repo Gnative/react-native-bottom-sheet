@@ -31,6 +31,7 @@ type NativeDetent = Readonly<{
   // The scrim’s opacity at this detent, in 0-1. Ignored by inline sheets.
   scrimOpacity: CodegenTypes.Double;
   cornerRadii: ReadonlyArray<CodegenTypes.Double>;
+  contentClipTopInset: CodegenTypes.Double;
 }>;
 
 export interface NativeProps extends ViewProps {

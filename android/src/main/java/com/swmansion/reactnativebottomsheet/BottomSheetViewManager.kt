@@ -137,6 +137,7 @@ class BottomSheetViewManager :
           "cornerRadii" to
             (if (map.hasKey("cornerRadii")) map.getArray("cornerRadii")?.toArrayList() else null)
               .orEmpty(),
+          "contentClipTopInset" to inset("contentClipTopInset"),
           "maxWidth" to inset("maxWidth"),
           "placementBias" to
             (if (map.hasKey("placementBias")) map.getDouble("placementBias") else 0.5),

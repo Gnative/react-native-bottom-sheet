@@ -2,11 +2,13 @@ package com.swmansion.reactnativebottomsheet.host
 
 import android.graphics.Color
 import android.view.View
+import com.swmansion.reactnativebottomsheet.BottomSheetAnchorClipLayout
 import com.swmansion.reactnativebottomsheet.BottomSheetCardClipLayout
 import com.swmansion.reactnativebottomsheet.BottomSheetCardShadowView
 import com.swmansion.reactnativebottomsheet.CardShadow
 import com.swmansion.reactnativebottomsheet.BottomSheetSurfaceView
 import kotlin.math.round
+import kotlin.math.roundToInt
 
 private val NO_INSETS = DetentInsets()
 
@@ -25,6 +27,11 @@ internal class Card(
   val shadowViews = listOf(shadowTop, shadowBottom)
   var shadowContentOffsetX = 0f
   var shadowContentScale = 1f
+  var shadowAnchorCardLeft = 0f
+    private set
+
+  var shadowAnchorCardHeight = 0f
+    private set
 
   private val surfaceRadii = FloatArray(4)
   private val interpolatedRadii = FloatArray(4)
@@ -167,7 +174,7 @@ internal class Card(
     val bottom = cardBottomAt(position, insets)
     updateCornerRadii(position)
     clipContainer.setCard(left, 0f, right, bottom)
-    updateContentTransform(left, right)
+    updateContentTransform(left, right, bottom, position)
     updateCardShadows(left, right, bottom)
   }
 
@@ -190,40 +197,71 @@ internal class Card(
     return if (scale > 0f) height / scale else height
   }
 
-  /** Keep child coordinates stable while the card clip follows its insets. */
-  private fun updateContentTransform(cardLeft: Float, cardRight: Float) {
-    if (!state.scaleContent) {
-      for (i in 0 until clipContainer.childCount) {
-        val child = clipContainer.getChildAt(i)
-        resetContentTransform(child)
-        child.translationY =
-          if (child is BottomSheetSurfaceView) 0f
-          else state.contentInsetAt(state.height - state.sheetContainer.translationY)
-      }
-      shadowContentScale = 1f
-      shadowContentOffsetX = 0f
-      return
-    }
+  /** Fits the content to the card's width and places it against its chosen edge. */
+  private fun updateContentTransform(
+    cardLeft: Float,
+    cardRight: Float,
+    cardBottom: Float,
+    position: Float,
+  ) {
     val widest = state.placeCard(state.widestCardInsets, state.sheetContainer.width.toFloat()).width
-    val scale = if (widest > 0f) (cardRight - cardLeft) / widest else 1f
+    val scale = if (state.scaleContent && widest > 0f) (cardRight - cardLeft) / widest else 1f
+    shadowAnchorCardLeft = 0f
+    shadowAnchorCardHeight = 0f
     for (i in 0 until clipContainer.childCount) {
-      val child = clipContainer.getChildAt(i)
+      val hostChild = clipContainer.getChildAt(i)
+      val anchor = hostChild as? BottomSheetAnchorClipLayout
+      val child = anchor?.content ?: hostChild
       child.pivotX = 0f
       child.pivotY = 0f
       child.scaleX = scale
       child.scaleY = scale
-      child.translationX = cardLeft - child.left
+      child.translationX = if (state.scaleContent) cardLeft - child.left else 0f
       child.translationY =
-          if (child is BottomSheetSurfaceView) 0f
-          else state.contentInsetAt(state.height - state.sheetContainer.translationY)
+        if (child is BottomSheetSurfaceView || anchor != null) 0f
+        else state.contentInsetAt(state.height - state.sheetContainer.translationY)
+      if (anchor != null) {
+        val bottom = cardBottom.roundToInt()
+        val top = (anchorTopInset(position) * scale).roundToInt().coerceIn(0, bottom)
+        anchor.place(clipContainer.width, top, bottom)
+        child.translationY = cardBottom - top - child.height * scale
+        shadowAnchorCardLeft = if (state.scaleContent) cardLeft else 0f
+        shadowAnchorCardHeight = cardBottom - state.contentInsetAt(state.height - state.sheetContainer.translationY)
+      }
     }
     shadowContentScale = scale
     // The shadow tree scales and shifts the children from where they are laid out, so `measure`
     // follows what is drawn even before a new layout catches up with a resize.
+    val first = clipContainer.getChildAt(0)
     val contentLeft =
-      if (clipContainer.childCount > 0) clipContainer.getChildAt(0).left.toFloat()
-      else state.contentLeft(widest)
-    shadowContentOffsetX = cardLeft - scale * contentLeft
+      ((first as? BottomSheetAnchorClipLayout)?.content ?: first)?.left?.toFloat()
+        ?: state.contentLeft(widest)
+    shadowContentOffsetX = if (state.scaleContent) cardLeft - scale * contentLeft else 0f
+  }
+
+  private var anchorInsets: List<Float> = emptyList()
+
+  fun setAnchorInsets(values: List<Float>): Boolean {
+    val insets = if (values.any { it > 0f }) values else emptyList()
+    if (insets == anchorInsets) return false
+    anchorInsets = insets
+    return true
+  }
+
+  private fun anchorTopInset(position: Float): Float {
+    val specs = state.detentSpecs
+    if (anchorInsets.isEmpty() || anchorInsets.size != specs.size) return 0f
+    val upperIndex = specs.indexOfFirst { position < it.position }
+    if (upperIndex < 0) return anchorInsets.last()
+    val upper = specs[upperIndex]
+    var end = upperIndex
+    while (end < specs.lastIndex && specs[end + 1].position == upper.position) end++
+    val target = anchorInsets[end]
+    if (upperIndex == 0) return target
+    val lower = specs[upperIndex - 1]
+    val progress = (position - lower.position) / (upper.position - lower.position)
+    val start = anchorInsets[upperIndex - 1]
+    return start + (target - start) * progress
   }
 
   // Fabric recycles the view, which must not keep the card's scale.
@@ -308,14 +346,18 @@ internal class Card(
     clipContainer.layout(0, 0, containerWidth, containerHeight)
     // Fabric only measures the children, so the host applies the content's Yoga position.
     for (i in 0 until clipContainer.childCount) {
-      val child = clipContainer.getChildAt(i)
+      val hostChild = clipContainer.getChildAt(i)
+      val child = (hostChild as? BottomSheetAnchorClipLayout)?.content ?: hostChild
       val contentLeft = if (state.scaleContent) state.contentLeft(child.measuredWidth.toFloat()).toInt() else 0
       child.layout(contentLeft, 0, contentLeft + child.measuredWidth, child.measuredHeight)
     }
   }
 
   fun clearShadowContentTransform() {
+    anchorInsets = emptyList()
     shadowContentOffsetX = 0f
     shadowContentScale = 1f
+    shadowAnchorCardLeft = 0f
+    shadowAnchorCardHeight = 0f
   }
 }

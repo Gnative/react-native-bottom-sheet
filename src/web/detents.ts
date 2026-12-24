@@ -29,11 +29,6 @@ export type DetentsHost = {
   readonly config: BottomSheetWebConfig | null;
   readonly hostHeight: number;
   readonly statusBarOverlap: number;
-  readonly config: {
-    scaleContent: boolean;
-    contentTopInset: number;
-    contentTopInsetOffset: number;
-  } | null;
   readonly widestCardInsets: SideInsets;
   /** How much lower a stacked sheet's card stops below the default top inset. */
   readonly stackDrop: number;

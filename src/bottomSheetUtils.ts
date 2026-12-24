@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import {
   I18nManager,
   Platform,
@@ -16,6 +17,14 @@ import {
 // `BottomSheetHostView.kt`; keep the three in sync. The web host imports it.
 export const CONTENT_HEIGHT_MARKER_NATIVE_ID =
   'swm-bottom-sheet-content-height-marker';
+
+export const resolveBottomAnchoredContent = (
+  platform: typeof Platform.OS,
+  content: ReactNode
+) => {
+  if (platform !== 'ios' && platform !== 'android') return null;
+  return typeof content === 'boolean' ? null : content;
+};
 
 /**
  * The shape and shadow of a sheet's surface, stated in standard style
@@ -370,6 +379,12 @@ export type DetentConfig = Readonly<{
   insets?: DetentInsets;
   /** Corner overrides at this height. Unspecified corners inherit the sheet's radii. */
   surfaceStyle?: DetentSurfaceStyle;
+  /**
+   * Distance in layout units from the top of the card to the upper edge of
+   * the visible and interactive area of bottom-anchored content.
+   * Interpolates between open detents and defaults to zero.
+   */
+  contentClipTopInset?: number;
 }>;
 
 /** A modal sheet’s detent with its options. */
@@ -407,6 +422,7 @@ type NormalizedDetent = Readonly<{
   scrimOpacity: number;
   /** Empty when this detent inherits the sheet's shape. */
   cornerRadii: number[];
+  contentClipTopInset: number;
 }>;
 
 /** The sheet-wide horizontal layout, carried on every native detent. */
@@ -543,6 +559,15 @@ const normalizeDetent = (
   const { kind, value } = parseDetentValue(config.value, index);
   const isClosed = isNormalizedDetentClosed({ kind, value });
   const insets = resolveDetentInsets(config.insets, index, isRTL);
+  const anchorInset = isClosed ? 0 : (config.contentClipTopInset ?? 0);
+  if (!isFiniteNonNegative(anchorInset)) {
+    throw invalidDetentOptionError(
+      'contentClipTopInset',
+      anchorInset,
+      index,
+      'a finite, non-negative number'
+    );
+  }
   // Only a modal sheet has a scrim, so an inline sheet ignores the option
   // rather than validating it.
   const scrimOpacity =
@@ -575,6 +600,7 @@ const normalizeDetent = (
       !isClosed && config.surfaceStyle
         ? resolveCornerRadii(config.surfaceStyle, isRTL, surfaceRadii)
         : [],
+    contentClipTopInset: anchorInset,
   };
 };
 

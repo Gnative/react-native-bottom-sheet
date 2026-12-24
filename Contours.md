@@ -2,6 +2,86 @@
 
 This forked version adds serveral updates needed for Contours
 
+## Current customization inventory — 2026-12-24
+
+This inventory compares the current fork with upstream main `02318a4` (modal
+stacking, PR #123), after adopting the per-detent radius API from PR #133 and
+reapplying the preserved footer work. Historical notes below can refer to older
+architectures; this section describes the current implementation.
+
+### Already upstream
+
+- Per-detent corners now use `detent.surfaceStyle` and standard React Native
+  corner names. The fork's old top/bottom-pair implementation has been removed,
+  rather than kept alongside upstream's interpolation and shadow logic.
+- Modal stacking (`BottomSheetProvider`'s `stacked` and `stackLevels`) is
+  upstream and remains opt-in. The merge does not enable it in the Contours app.
+- The iOS Fabric feedback guard from fork commit `1113164` is already present
+  upstream: position callbacks own spring movement, and post-mount geometry is
+  sampled only while no spring is running. It needs no duplicate PR.
+
+Current per-detent shape example:
+
+```tsx
+{
+  value: 320,
+  surfaceStyle: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderBottomLeftRadius: 8,
+    borderBottomRightRadius: 8,
+  },
+}
+```
+
+The native bridge receives resolved `cornerRadii`; those arrays are an internal
+contract. App callers should use `surfaceStyle`, not `borderTopRadius` or
+`borderBottomRadius`. The app's native-sheet adapter still translates its local
+spacing/radius presets, preserving device corner and safe-area defaults.
+
+### Remaining fork differences and possible upstream work
+
+| Change                                                          | Origin / current scope                                                                                                                                                | Suggested upstream unit                                                                                         |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Dismiss Android window overlays when their owning host detaches | `1ac4020`; `BottomSheetView.onDetachedFromWindow` dismisses the dialog, with the existing attach path restoring it                                                    | Small lifecycle fix with a navigation-detach regression test                                                    |
+| Settle callbacks for active-detent height changes               | `6c765bb`; iOS, Android and web emit `onSettle` for animated and immediate resizes without an index-change event                                                      | A focused callback-correctness PR; retain the resize regression tests                                           |
+| Accepted-pan start/end callbacks                                | `850bc25`; matching events across native hosts, nested handoff and web, including cancellation/cleanup                                                                | Separate API PR explaining accepted pan versus touch-down                                                       |
+| Optional unscaled content                                       | `eccaf0d`'s surviving part; `scaleContent={false}` preserves host coordinates, content height and measurement while retaining clipping                                | Independent option; upstream's per-detent corners already cover the radius part of that commit                  |
+| Fullscreen detents and protected content                        | `f3260c3`, with synchronized content-offset motion from `29a6426`; `fullscreenTopOffset`, `contentTopInset` and `contentTopInsetOffset` on iOS, Android and web       | One geometry/API proposal with fullscreen, safe-area, interrupted-spring and rotation coverage                  |
+| iOS modal background scaling                                    | `4f657ca`; `scaleBackground` transforms the provider's app-content frame independently of sheet portals; disabled for web, Android and window overlays                | Discuss alongside upstream stacking, since it scales the app background rather than sheets behind another sheet |
+| Native bottom-anchored content                                  | Adapted from [upstream PR #136](https://github.com/software-mansion/react-native-bottom-sheet/pull/136), including its iOS keyframe-refresh dependency                | Follow/contribute to that existing PR; do not submit the imported implementation as a new independent feature   |
+| Pinned-footer convenience API                                   | Local `footer` builds on the anchored slot, places controls above regular content and reserves their measured height; native iOS/Android motion, in-flow web fallback | Consider a small follow-up API proposal after the underlying slot is agreed upstream                            |
+| Fork packaging and contribution notes                           | `@gnative` package identity, scoped registry, existing publishing scripts and local documentation                                                                     | Keep fork-specific metadata out of functional upstream PRs                                                      |
+
+These are candidates identified from the code/history comparison, not a claim
+that no related upstream PR already exists. Before preparing each contribution,
+compare that topic against the then-current main and any existing discussion.
+
+### History to avoid replaying blindly
+
+- The old surface-only masking, accessory and navigation-transform experiments
+  were written against earlier host implementations. Do not treat their old
+  commit messages as proof that the same feature is active in today's fork. In
+  particular, navigation-transition geometry still needs a device regression
+  pass before reviving that historical fix as a standalone contribution.
+- Android input-release experiment `897f5e7` was reverted by `1fd8a43`; do not
+  upstream the experiment by cherry-picking its commit alone.
+- Publishing commits and previous upstream merges are maintenance history, not
+  independent customizations to replay into an upstream feature branch.
+
+Keep `contours` merge-based for this synchronization. For an upstream PR, start
+a fresh topic branch at current upstream main and apply only the selected
+customization and its tests; there is no need to rewrite the published fork.
+
+### Validation limits
+
+The synchronized library and footer changes are checked with the Bun JavaScript
+regressions and targeted lint. Native host regression sources are retained, but
+native compilation, native test execution, gesture/touch checks and
+physical-device frame timing remain manual. Rebuild the library, republish
+through yalc, then rebuild the consuming native app before validating the new
+native slot.
+
 # Publishing
 
 Ensure you have an `.npmrc` file with credentials. GITHUB_TOKEN shoud lexport
@@ -216,9 +296,10 @@ clipping is a deliberate difference from the old surface-only mask invariant
 above; the old masking architecture has not been ported yet. Other old Contours
 features are not yet fully ported on this branch.
 
-Per-detent `borderTopRadius` and `borderBottomRadius` override the uniform
-`borderRadius`. Each pair interpolates independently; an omitted pair inherits
-its matching `surfaceStyle` corners and zero keeps it square.
+Per-detent `surfaceStyle` uses standard corner properties such as
+`borderTopLeftRadius` and `borderBottomRightRadius`. Unspecified corners inherit
+the sheet-level `surfaceStyle`; zero keeps a corner square. This is upstream PR
+#133's API, replacing the older fork-specific top/bottom-pair properties.
 
 ### Optional content scaling
 

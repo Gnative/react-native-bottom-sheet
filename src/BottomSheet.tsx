@@ -16,6 +16,7 @@ import type {
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import {
+  BottomSheetBottomAnchoredContentView,
   BottomSheetContentWrapperView,
   BottomSheetView,
   BottomSheetSurfaceView,
@@ -36,6 +37,7 @@ import {
   type ModalDetent,
   normalizeDetents,
   resolveContentTopInset,
+  resolveBottomAnchoredContent,
   resolveSurfaceStyle,
   type SurfaceStyle,
   validateBackgroundScale,
@@ -99,6 +101,20 @@ const DEFAULT_SCROLL_COORDINATION = {
 export interface BottomSheetProps {
   /** Sheet contents, including any scrollable content. */
   children: ReactNode;
+  /**
+   * Native content pinned to the bottom edge of the visible card. It is laid
+   * out at the largest detent's size and clipped by the card at shorter
+   * detents. It sits above the surface and behind the regular children.
+   * Regular children alone determine the height of a `'content'` detent.
+   */
+  bottomAnchoredContent?: ReactNode;
+  /**
+   * Footer pinned natively above the regular content at the visible card's
+   * bottom edge. Its measured height reserves space at the end of the content.
+   * Include any safe-area padding inside the footer. Mutually exclusive with
+   * bottomAnchoredContent. On web the footer stays in normal document flow.
+   */
+  footer?: ReactNode;
   /**
    * The fill of the sheet's surface: an optional element, typically a
    * background View, rendered behind the content. The library sizes and
@@ -334,6 +350,8 @@ let lastOpenOrder = 0;
 export const BottomSheet = (props: BottomSheetProps) => {
   const {
     children,
+    bottomAnchoredContent,
+    footer,
     surface,
     surfaceStyle,
     style,
@@ -377,6 +395,27 @@ export const BottomSheet = (props: BottomSheetProps) => {
   // `windowOverlay` ones included.
   const stackLevels = useStackLevels();
   const isStacked = modal && stackLevels !== null;
+  const [footerHeight, setFooterHeight] = useState(0);
+  const hasFooter = footer != null;
+  const hasNativeFooter = hasFooter && Platform.OS !== 'web';
+  if (hasFooter && bottomAnchoredContent != null) {
+    throw new Error('Use either footer or bottomAnchoredContent, not both.');
+  }
+  const anchoredContent = resolveBottomAnchoredContent(
+    Platform.OS,
+    hasNativeFooter ? (
+      <View style={styles.footerViewport} pointerEvents="box-none">
+        <View
+          onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
+        >
+          {footer}
+        </View>
+      </View>
+    ) : (
+      bottomAnchoredContent
+    )
+  );
+  const hasBottomAnchoredContent = anchoredContent != null;
   // All real geometry — the sheet's frame, the content wrapper's bounds, and
   // the default top inset (the overlapping status-bar inset) — is measured
   // natively from the window the sheet actually lives in and flows into the
@@ -437,6 +476,11 @@ export const BottomSheet = (props: BottomSheetProps) => {
     resolvedMaxWidth > 0
       ? Math.max(0, resolvedMaxWidth - contentLeft - contentRight)
       : undefined;
+  const absoluteCardChildStyle = {
+    start: isRTL ? contentRight : contentLeft,
+    end: isRTL ? contentLeft : contentRight,
+    maxWidth: contentMaxWidth,
+  };
   // When the sheet last opened, relative to other sheets: 0 until it first
   // opens. This includes reopening while it is still closing.
   const [wasSheetClosed, setWasSheetClosed] = useState(isSheetClosed);
@@ -596,20 +640,27 @@ export const BottomSheet = (props: BottomSheetProps) => {
             <BottomSheetSurfaceView
               collapsable={false}
               pointerEvents="box-none"
-              style={[
-                styles.surface,
-                {
-                  start: isRTL ? contentRight : contentLeft,
-                  end: isRTL ? contentLeft : contentRight,
-                  maxWidth: contentMaxWidth,
-                },
-              ]}
+              style={[styles.absoluteCardChild, absoluteCardChildStyle]}
             >
               {surface}
             </BottomSheetSurfaceView>
           )}
+          {hasBottomAnchoredContent && (
+            <BottomSheetBottomAnchoredContentView
+              collapsable={false}
+              pointerEvents="box-none"
+              style={[
+                styles.absoluteCardChild,
+                absoluteCardChildStyle,
+                hasNativeFooter && styles.footerLayer,
+              ]}
+            >
+              {anchoredContent}
+            </BottomSheetBottomAnchoredContentView>
+          )}
           <BottomSheetContentWrapperView
             collapsable={false}
+            pointerEvents={hasBottomAnchoredContent ? 'box-none' : undefined}
             // The wrapper fills the sheet's content region exactly: the native
             // side reports the region's inset (the gap between the sheet's
             // height and the tallest detent, clamped to the space its insets leave) into
@@ -629,6 +680,11 @@ export const BottomSheet = (props: BottomSheetProps) => {
             ]}
           >
             {children}
+            {hasNativeFooter ? (
+              <View style={{ height: footerHeight }} />
+            ) : (
+              footer
+            )}
             <View
               collapsable={false}
               nativeID={CONTENT_HEIGHT_MARKER_NATIVE_ID}
@@ -654,6 +710,13 @@ export const BottomSheet = (props: BottomSheetProps) => {
 };
 
 const styles = StyleSheet.create({
-  surface: { position: 'absolute', top: 0, bottom: 0 },
+  absoluteCardChild: { position: 'absolute', top: 0, bottom: 0 },
   contentWrapper: { flex: 1 },
+  footerViewport: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  footerLayer: {
+    zIndex: 1,
+  },
 });
