@@ -246,7 +246,7 @@ public final class BottomSheetHostingView: UIView {
   let clipContainer = CardClipView()
   weak var bottomAnchoredContentView: UIView?
   var bottomAnchorTopInsets: [CGFloat] = []
-  let bottomAnchorViewport = UIView()
+  let bottomAnchorViewport = BottomAnchorClipView()
 
   var cardContentViews: [UIView] {
     let children = clipContainer.subviews

@@ -10,6 +10,16 @@ final class CardClipView: UIView {
   }
 }
 
+/// Clips the anchored slot without claiming touches its React children decline.
+/// A footer fills only the bottom of this viewport; the rest must reach content
+/// underneath, matching the box-none behavior of the React slot and Android.
+final class BottomAnchorClipView: UIView {
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    let target = super.hitTest(point, with: event)
+    return target === self ? nil : target
+  }
+}
+
 /// An outset shadow of the card, as `boxShadow` or the `shadow*` props describe it.
 struct CardShadow: Equatable {
   let offset: CGSize
